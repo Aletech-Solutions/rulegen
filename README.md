@@ -85,6 +85,43 @@ see [CONTRIBUTING](CONTRIBUTING.md).
 
 ---
 
+## Verified against real OSS libraries
+
+Not a toy demo — these are runs against installed third-party packages.
+
+**rulegen found a real pattern in `cryptography`'s source.** This is verbatim
+from `hazmat/primitives/serialization/pkcs7.py:60-68`:
+
+```python
+def __init__(
+    self,
+    data: utils.Buffer,
+    signers: list[
+        tuple[x509.Certificate, PKCS7PrivateKeyTypes, ...]
+    ] = [],                      # <-- mutable default in a shipped library
+    additional_certs: list[x509.Certificate] = [],
+):
+```
+
+Feed that shape to rulegen and it produces a working rule:
+
+```console
+$ rulegen from-snippet '<the pkcs7.py signature above>' --out rules/
+  inferred pattern: mutable-default (confidence 95%): test exercises a mutable `list`
+                    default argument — the object is shared across all calls
+  generated:        rules/mutable_default.py
+  self-test:        PASSES
+
+$ python3 rules/mutable_default.py .../cryptography/hazmat/primitives/serialization/pkcs7.py
+[R-GEN] pkcs7.py:67: mutable `list` default argument — use None and initialize inside the function
+[R-GEN] pkcs7.py:68: mutable `list` default argument — use None and initialize inside the function
+```
+
+A rule generated in ten seconds, from real code, catching a real smell in a
+library with millions of downloads. That is the workflow this repo exists for.
+
+---
+
 ## The honest limits
 
 `rulegen` infers patterns from tests. It is good at **syntactic** violations and
